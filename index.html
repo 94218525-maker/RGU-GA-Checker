@@ -13,6 +13,8 @@
       --border: #e2e8f0;
       --accent: #2563eb;
       --accent-hover: #1d4ed8;
+      --input-pill-bg: #FFC000;
+      --input-pill-text: #0f172a;
       --ok-bg: #dcfce7;
       --ok-text: #166534;
       --ok-dot: #16a34a;
@@ -176,6 +178,24 @@
       font-weight: 600;
       border: 1px solid var(--border);
       background: #f1f5f9;
+    }
+
+    .pill-input {
+      background: var(--input-pill-bg);
+      color: var(--input-pill-text);
+      border-color: #e6ad00;
+    }
+
+    .pill-found {
+      background: var(--ok-bg);
+      color: var(--ok-text);
+      border-color: #bbf7d0;
+    }
+
+    .pill-notfound {
+      background: var(--err-bg);
+      color: var(--err-text);
+      border-color: #fecaca;
     }
 
     .table-wrap {
@@ -524,10 +544,9 @@
       matchedCsvRecords = foundCsv;
 
       summaryEl.innerHTML = `
-        <span class="pill">Input MSISDN: ${queryLines.length}</span>
-        <span class="pill">Found: ${foundCount}</span>
-        <span class="pill">Not Found: ${notFoundCount}</span>
-        <span class="pill">Matched CSV Rows: ${matchedCsvRecords.length}</span>
+        <span class="pill pill-input">Input MSISDN: ${queryLines.length}</span>
+        <span class="pill pill-found">Found: ${foundCount}</span>
+        <span class="pill pill-notfound">Not Found: ${notFoundCount}</span>
       `;
       summaryRowEl.hidden = false;
 
