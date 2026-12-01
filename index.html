@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MSISDN CSV Matcher</title>
+  <title>MSISDN CSV Lookup</title>
   <style>
     :root {
       --bg: #f8fafc;
@@ -13,10 +13,10 @@
       --border: #e2e8f0;
       --accent: #2563eb;
       --accent-hover: #1d4ed8;
-      --err-bg: #fef2f2;
-      --err-text: #991b1b;
-      --ok-bg: #f0fdf4;
+      --ok-bg: #dcfce7;
       --ok-text: #166534;
+      --err-bg: #fee2e2;
+      --err-text: #991b1b;
     }
 
     * { box-sizing: border-box; }
@@ -183,25 +183,37 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 0.82rem;
     }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+
+    .badge-found { background: var(--ok-bg); color: var(--ok-text); }
+    .badge-notfound { background: var(--err-bg); color: var(--err-text); }
+
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   </style>
 </head>
 <body>
   <div class="container">
-    <h1>MSISDN CSV Matcher</h1>
+    <h1>MSISDN CSV Lookup</h1>
     <p class="subtitle">
-      Enter MSISDNs (one per line / press Enter) to display all matching rows from the CSV file stored in GitHub.
+      Enter MSISDNs (one per line / press Enter) and click Check to see Found and Not Found results.
     </p>
 
-    <form id="matchForm">
-      <label for="msisdnInput">MSISDN List (one per line / press Enter)</label>
+    <form id="lookupForm">
+      <label for="msisdnInput">MSISDN Input (one per line / press Enter)</label>
       <textarea
         id="msisdnInput"
         placeholder="6281234567890&#10;081234567891&#10;6281122334455"
       ></textarea>
 
       <div class="controls">
-        <button type="submit" class="btn-primary">Find Matching Rows</button>
-        <button type="button" id="reloadBtn" class="btn-secondary">Reload GitHub CSV</button>
+        <button type="submit" class="btn-primary">Check</button>
         <button type="button" id="clearBtn" class="btn-secondary">Clear</button>
       </div>
     </form>
@@ -223,8 +235,8 @@
 
   <script>
     // Set these values to target your uploaded CSV file in GitHub
-    const GITHUB_OWNER = "94218525-maker";
-    const GITHUB_REPO = "RGU-GA-Checker";
+    const GITHUB_OWNER = "YOUR_GITHUB_USERNAME";
+    const GITHUB_REPO = "YOUR_REPO_NAME";
     const GITHUB_BRANCH = "main";
     const GITHUB_CSV_PATH = "RAW GA.csv";
 
@@ -243,8 +255,7 @@
       "branch"
     ];
 
-    const reloadBtn = document.getElementById("reloadBtn");
-    const matchForm = document.getElementById("matchForm");
+    const lookupForm = document.getElementById("lookupForm");
     const msisdnInputEl = document.getElementById("msisdnInput");
     const clearBtn = document.getElementById("clearBtn");
     const statusEl = document.getElementById("status");
@@ -257,7 +268,7 @@
 
     let activeColumns = [...EXPECTED_COLUMNS];
     let csvRecords = [];
-    let matchedRows = [];
+    let matchedCsvRecords = [];
 
     function buildTargetCsvUrl() {
       const cleanPath = String(GITHUB_CSV_PATH || "")
@@ -374,7 +385,7 @@
       setStatus(`Loaded ${csvRecords.length} rows from "${sourceLabel}".`, "is-ok");
 
       if (msisdnInputEl.value.trim()) {
-        matchForm.requestSubmit();
+        lookupForm.requestSubmit();
       }
     }
 
@@ -428,9 +439,7 @@
       return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     }
 
-    reloadBtn.addEventListener("click", loadGitHubCsv);
-
-    matchForm.addEventListener("submit", (e) => {
+    lookupForm.addEventListener("submit", (e) => {
       e.preventDefault();
 
       if (csvRecords.length === 0) {
@@ -454,60 +463,98 @@
         .filter((l) => l.length > 0);
 
       if (queryLines.length === 0) {
-        matchedRows = [];
+        matchedCsvRecords = [];
         summaryRowEl.hidden = true;
         tableWrapEl.hidden = true;
-        setStatus("Enter at least one MSISDN line.", "is-error");
+        setStatus("Enter one or more MSISDN numbers (one per line) to check.", "is-error");
         return;
       }
 
-      const foundRows = [];
-      let matchedInputCount = 0;
+      const outputRows = [];
+      const foundCsv = [];
+      let foundCount = 0;
+      let notFoundCount = 0;
 
-      for (const rawQuery of queryLines) {
-        const normQuery = normalizeMsisdn(rawQuery);
-        const hits = indexMap.get(normQuery) || [];
-        if (hits.length > 0) {
-          matchedInputCount++;
-          hits.forEach((rec) => foundRows.push(rec));
+      queryLines.forEach((rawQuery, idx) => {
+        const normalizedQuery = normalizeMsisdn(rawQuery);
+        const matches = indexMap.get(normalizedQuery) || [];
+
+        if (matches.length === 0) {
+          notFoundCount++;
+          outputRows.push({
+            line: idx + 1,
+            input_msisdn: rawQuery,
+            normalized_msisdn: normalizedQuery,
+            status: "Not Found",
+            record: null
+          });
+        } else {
+          foundCount++;
+          matches.forEach((rec) => {
+            foundCsv.push(rec);
+            outputRows.push({
+              line: idx + 1,
+              input_msisdn: rawQuery,
+              normalized_msisdn: normalizedQuery,
+              status: "Found",
+              record: rec
+            });
+          });
         }
-      }
+      });
 
-      matchedRows = foundRows;
+      matchedCsvRecords = foundCsv;
 
       summaryEl.innerHTML = `
         <span class="pill">Input MSISDN: ${queryLines.length}</span>
-        <span class="pill">Matched Inputs: ${matchedInputCount}</span>
-        <span class="pill">Matched Table Rows: ${matchedRows.length}</span>
+        <span class="pill">Found: ${foundCount}</span>
+        <span class="pill">Not Found: ${notFoundCount}</span>
+        <span class="pill">Matched CSV Rows: ${matchedCsvRecords.length}</span>
       `;
       summaryRowEl.hidden = false;
 
-      if (matchedRows.length === 0) {
-        tableWrapEl.hidden = true;
-        setStatus("No matching rows found in CSV.");
-        return;
-      }
+      const tableHeaders = ["#", "input_msisdn", "normalized_msisdn", "status", ...activeColumns];
+      resultHeadEl.innerHTML = `<tr>${tableHeaders.map((h) => `<th>${escapeHtml(h)}</th>`).join("")}</tr>`;
 
-      resultHeadEl.innerHTML = `<tr>${activeColumns.map((col) => `<th>${escapeHtml(col)}</th>`).join("")}</tr>`;
-      resultBodyEl.innerHTML = matchedRows
-        .map(
-          (rec) => `<tr>${activeColumns.map((col) => `<td>${escapeHtml(rec[col] ?? "")}</td>`).join("")}</tr>`
-        )
+      resultBodyEl.innerHTML = outputRows
+        .map((row) => {
+          const badge =
+            row.status === "Found"
+              ? `<span class="badge badge-found">Found</span>`
+              : `<span class="badge badge-notfound">Not Found</span>`;
+
+          const cells = activeColumns
+            .map((col) => `<td>${escapeHtml(row.record ? row.record[col] : "-")}</td>`)
+            .join("");
+
+          return `
+            <tr>
+              <td>${row.line}</td>
+              <td class="mono">${escapeHtml(row.input_msisdn)}</td>
+              <td class="mono">${escapeHtml(row.normalized_msisdn || "-")}</td>
+              <td>${badge}</td>
+              ${cells}
+            </tr>
+          `;
+        })
         .join("");
 
       tableWrapEl.hidden = false;
-      setStatus(`Showing ${matchedRows.length} matching CSV row(s).`, "is-ok");
+      setStatus(
+        `Checked ${queryLines.length} MSISDN(s): ${foundCount} Found, ${notFoundCount} Not Found (${matchedCsvRecords.length} CSV row(s)).`,
+        "is-ok"
+      );
     });
 
     downloadCsvBtn.addEventListener("click", () => {
-      if (matchedRows.length === 0) {
-        setStatus("No matched rows to download.", "is-error");
+      if (matchedCsvRecords.length === 0) {
+        setStatus("No matched CSV rows to download.", "is-error");
         return;
       }
 
       const csvLines = [
         activeColumns.map(csvEscape).join(","),
-        ...matchedRows.map((rec) => activeColumns.map((col) => csvEscape(rec[col] ?? "")).join(","))
+        ...matchedCsvRecords.map((rec) => activeColumns.map((col) => csvEscape(rec[col] ?? "")).join(","))
       ];
 
       const blob = new Blob([csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
@@ -517,12 +564,12 @@
       a.download = "matched-rows.csv";
       a.click();
       URL.revokeObjectURL(url);
-      setStatus(`Downloaded ${matchedRows.length} matched rows to matched-rows.csv.`, "is-ok");
+      setStatus(`Downloaded ${matchedCsvRecords.length} matched rows to matched-rows.csv.`, "is-ok");
     });
 
     clearBtn.addEventListener("click", () => {
       msisdnInputEl.value = "";
-      matchedRows = [];
+      matchedCsvRecords = [];
       summaryRowEl.hidden = true;
       tableWrapEl.hidden = true;
       setStatus(
