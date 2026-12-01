@@ -189,7 +189,7 @@
   <div class="container">
     <h1>MSISDN CSV Matcher</h1>
     <p class="subtitle">
-      Enter MSISDNs (one per line / press Enter) to display all matching rows from <code>RAW GA.csv</code> in GitHub.
+      Enter MSISDNs (one per line / press Enter) to display all matching rows from the CSV file stored in GitHub.
     </p>
 
     <form id="matchForm">
@@ -222,9 +222,9 @@
   </div>
 
   <script>
-    // Target CSV file from blob/main/RAW%20GA.csv
-    const GITHUB_OWNER = "YOUR_GITHUB_USERNAME";
-    const GITHUB_REPO = "YOUR_REPO_NAME";
+    // Set these values to target your uploaded CSV file in GitHub
+    const GITHUB_OWNER = "94218525-maker";
+    const GITHUB_REPO = "RGU-GA-Checker";
     const GITHUB_BRANCH = "main";
     const GITHUB_CSV_PATH = "RAW GA.csv";
 
@@ -277,9 +277,9 @@
     }
 
     function normalizeMsisdn(raw, cc = DEFAULT_CC) {
-      let cleaned = String(raw ?? "").trim().replace(/[\s\-().+]/g, "");
-      if (cleaned.startsWith("0") && cc) {
-        cleaned = cc.replace(/\D/g, "") + cleaned.slice(1);
+      let cleaned = String(raw ?? "").trim().replace(/\D/g, "");
+      if (cleaned.startsWith("0")) {
+        cleaned = cc + cleaned.slice(1);
       }
       return cleaned;
     }
@@ -387,7 +387,7 @@
         GITHUB_REPO === "YOUR_REPO_NAME"
       ) {
         setStatus(
-          "Set GITHUB_OWNER and GITHUB_REPO in the script to load RAW GA.csv from GitHub.",
+          "Set GITHUB_OWNER, GITHUB_REPO, and GITHUB_CSV_PATH in the script to target your uploaded GitHub CSV file.",
           "is-error"
         );
         return;
@@ -434,7 +434,7 @@
       e.preventDefault();
 
       if (csvRecords.length === 0) {
-        setStatus("GitHub CSV is not loaded yet. Check GITHUB_OWNER and GITHUB_REPO.", "is-error");
+        setStatus("GitHub CSV is not loaded yet. Check GITHUB_OWNER, GITHUB_REPO, and GITHUB_CSV_PATH.", "is-error");
         return;
       }
 
