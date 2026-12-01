@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MSISDN CSV Matcher (GitHub Source)</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --err-bg: #fef2f2;
+      --err-text: #991b1b;
+      --ok-bg: #f0fdf4;
+      --ok-text: #166534;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.4rem;
+    }
+
+    .subtitle {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .config-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+      padding: 14px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 6px;
+      font-size: 0.88rem;
+    }
+
+    input[type="text"],
+    input[type="url"],
+    textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.9rem;
+      background: #fff;
+    }
+
+    textarea {
+      min-height: 150px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      resize: vertical;
+    }
+
+    input:focus, textarea:focus {
+      outline: 2px solid rgba(37, 99, 235, 0.25);
+      border-color: var(--accent);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-top: 14px;
+    }
+
+    button {
+      padding: 9px 15px;
+      border: none;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background: #e2e8f0;
+      color: var(--text);
+    }
+
+    .btn-secondary:hover {
+      background: #cbd5e1;
+    }
+
+    .status {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      white-space: pre-wrap;
+      background: #f1f5f9;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .status.is-error {
+      background: var(--err-bg);
+      color: var(--err-text);
+      border-color: #fecaca;
+    }
+
+    .status.is-ok {
+      background: var(--ok-bg);
+      color: var(--ok-text);
+      border-color: #bbf7d0;
+    }
+
+    .summary-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .summary {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: #f1f5f9;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin-top: 16px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    th {
+      background: #f8fafc;
+      font-weight: 600;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>MSISDN CSV Matcher</h1>
+    <p class="subtitle">
+      Auto-loads your CSV from a GitHub Raw URL. Enter MSISDNs (one per line / press Enter) to display all matching CSV rows.
+    </p>
+
+    <div class="config-grid">
+      <div>
+        <label for="githubUrl">GitHub Raw CSV URL</label>
+        <div style="display:flex; gap:8px;">
+          <input
+            id="githubUrl"
+            type="url"
+            placeholder="https://raw.githubusercontent.com/user/repo/main/RAW%20GA.csv"
+          />
+          <button type="button" id="reloadBtn" class="btn-secondary">Reload</button>
+        </div>
+      </div>
+
+      <div>
+        <label for="keyColumn">Lookup Column</label>
+        <input id="keyColumn" type="text" value="msisdn" />
+      </div>
+
+      <div>
+        <label for="defaultCc">Leading 0 -&gt; Country Code</label>
+        <input id="defaultCc" type="text" value="62" inputmode="numeric" />
+      </div>
+    </div>
+
+    <form id="matchForm">
+      <label for="msisdnInput">MSISDN List (one per line / press Enter)</label>
+      <textarea
+        id="msisdnInput"
+        placeholder="6281234567890&#10;081234567891&#10;6281122334455"
+      ></textarea>
+
+      <div class="controls">
+        <button type="submit" class="btn-primary">Find Matching Rows</button>
+        <button type="button" id="clearBtn" class="btn-secondary">Clear</button>
+      </div>
+    </form>
+
+    <div id="status" class="status">Enter a GitHub Raw CSV URL to load data.</div>
+
+    <div id="summaryRow" class="summary-row" hidden>
+      <div id="summary" class="summary"></div>
+      <button type="button" id="downloadCsvBtn" class="btn-secondary">Download Matched CSV</button>
+    </div>
+
+    <div id="tableWrap" class="table-wrap" hidden>
+      <table>
+        <thead id="resultHead"></thead>
+        <tbody id="resultBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    // Replace with your raw.githubusercontent.com URL (converts github.com/.../blob/... automatically if pasted)
+    const DEFAULT_GITHUB_CSV_URL = "";
+
+    const EXPECTED_COLUMNS = [
+      "ga_dt",
+      "msisdn",
+      "ga_site",
+      "ga_micro_cluster",
+      "ga_branch",
+      "outlet_id",
+      "outlet_name",
+      "micro_cluster",
+      "branch"
+    ];
+
+    const githubUrlEl = document.getElementById("githubUrl");
+    const reloadBtn = document.getElementById("reloadBtn");
+    const keyColumnEl = document.getElementById("keyColumn");
+    const defaultCcEl = document.getElementById("defaultCc");
+    const matchForm = document.getElementById("matchForm");
+    const msisdnInputEl = document.getElementById("msisdnInput");
+    const clearBtn = document.getElementById("clearBtn");
+    const statusEl = document.getElementById("status");
+    const summaryRowEl = document.getElementById("summaryRow");
+    const summaryEl = document.getElementById("summary");
+    const downloadCsvBtn = document.getElementById("downloadCsvBtn");
+    const tableWrapEl = document.getElementById("tableWrap");
+    const resultHeadEl = document.getElementById("resultHead");
+    const resultBodyEl = document.getElementById("resultBody");
+
+    let activeColumns = [...EXPECTED_COLUMNS];
+    let csvRecords = [];
+    let matchedRows = [];
+
+    function toRawGitHubUrl(rawUrl) {
+      const trimmed = String(rawUrl || "").trim();
+      if (!trimmed) return "";
+      try {
+        const u = new URL(trimmed);
+        if (u.hostname === "github.com") {
+          const parts = u.pathname.split("/").filter(Boolean);
+          const blobIdx = parts.indexOf("blob");
+          if (blobIdx >= 2 && parts.length > blobIdx + 1) {
+            const owner = parts[0];
+            const repo = parts[1];
+            const branchAndPath = parts.slice(blobIdx + 1).map(encodeURIComponent).join("/");
+            return `https://raw.githubusercontent.com/${owner}/${repo}/${branchAndPath}`;
+          }
+        }
+        return trimmed;
+      } catch {
+        return trimmed;
+      }
+    }
+
+    function setStatus(msg, type = "") {
+      statusEl.textContent = msg;
+      statusEl.classList.remove("is-error", "is-ok");
+      if (type) statusEl.classList.add(type);
+    }
+
+    function normalizeMsisdn(raw, cc) {
+      let cleaned = String(raw ?? "").trim().replace(/[\s\-().+]/g, "");
+      if (cleaned.startsWith("0") && cc) {
+        cleaned = cc.replace(/\D/g, "") + cleaned.slice(1);
+      }
+      return cleaned;
+    }
+
+    function detectDelimiter(text) {
+      const firstLine = text.split(/\r?\n/).find((l) => l.trim().length > 0) || "";
+      const commas = (firstLine.match(/,/g) || []).length;
+      const semis = (firstLine.match(/;/g) || []).length;
+      const tabs = (firstLine.match(/\t/g) || []).length;
+      if (tabs > commas && tabs > semis) return "\t";
+      if (semis > commas) return ";";
+      return ",";
+    }
+
+    function parseCsv(text, delimiter) {
+      const rows = [];
+      let row = [];
+      let field = "";
+      let inQuotes = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+
+        if (ch === '"' && inQuotes && next === '"') {
+          field += '"';
+          i++;
+        } else if (ch === '"') {
+          inQuotes = !inQuotes;
+        } else if (ch === delimiter && !inQuotes) {
+          row.push(field.trim());
+          field = "";
+        } else if ((ch === "\n" || (ch === "\r" && next === "\n")) && !inQuotes) {
+          if (ch === "\r") i++;
+          row.push(field.trim());
+          if (row.some((c) => c !== "")) rows.push(row);
+          row = [];
+          field = "";
+        } else if (ch === "\r" && !inQuotes) {
+          row.push(field.trim());
+          if (row.some((c) => c !== "")) rows.push(row);
+          row = [];
+          field = "";
+        } else {
+          field += ch;
+        }
+      }
+
+      if (field.length > 0 || row.length > 0) {
+        row.push(field.trim());
+        if (row.some((c) => c !== "")) rows.push(row);
+      }
+
+      return rows;
+    }
+
+    function loadCsvText(csvText, sourceLabel) {
+      const cleanText = String(csvText || "").replace(/^\uFEFF/, "").trim();
+      if (!cleanText) {
+        csvRecords = [];
+        setStatus(`CSV "${sourceLabel}" is empty.`, "is-error");
+        return;
+      }
+
+      const delimiter = detectDelimiter(cleanText);
+      const parsed = parseCsv(cleanText, delimiter);
+
+      if (parsed.length < 2) {
+        csvRecords = [];
+        setStatus(`CSV "${sourceLabel}" has no data rows.`, "is-error");
+        return;
+      }
+
+      const rawHeaders = parsed[0].map((h, idx) => h.trim() || `col_${idx + 1}`);
+      const lowerToActual = new Map();
+      rawHeaders.forEach((h) => lowerToActual.set(h.toLowerCase(), h));
+
+      const knownMatched = EXPECTED_COLUMNS.filter((col) => lowerToActual.has(col.toLowerCase()));
+      const extraCols = rawHeaders.filter(
+        (h) => !EXPECTED_COLUMNS.some((exp) => exp.toLowerCase() === h.toLowerCase())
+      );
+      activeColumns = knownMatched.length > 0 ? [...knownMatched, ...extraCols] : rawHeaders;
+
+      csvRecords = parsed.slice(1).map((cells) => {
+        const obj = {};
+        rawHeaders.forEach((h, idx) => {
+          obj[h] = cells[idx] ?? "";
+        });
+        return obj;
+      });
+
+      setStatus(`Loaded ${csvRecords.length} rows from "${sourceLabel}".`, "is-ok");
+
+      if (msisdnInputEl.value.trim()) {
+        matchForm.requestSubmit();
+      }
+    }
+
+    async function loadGitHubCsv() {
+      const rawUrl = toRawGitHubUrl(githubUrlEl.value);
+      if (!rawUrl) {
+        setStatus("Set DEFAULT_GITHUB_CSV_URL in the script or paste your GitHub Raw CSV URL.", "is-error");
+        return;
+      }
+      githubUrlEl.value = rawUrl;
+      setStatus(`Loading CSV from ${rawUrl}...`);
+      try {
+        const res = await fetch(rawUrl, { cache: "no-store" });
+        const bodyText = await res.text();
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}: ${bodyText || res.statusText}`);
+        }
+        loadCsvText(bodyText, rawUrl);
+      } catch (err) {
+        setStatus(
+          `Could not load CSV (${err.message}). Make sure the GitHub repository is public and the URL points to the raw CSV file.`,
+          "is-error"
+        );
+      }
+    }
+
+    function resolveKeyColumn(headersList) {
+      const wanted = (keyColumnEl.value || "msisdn").trim().toLowerCase();
+      return headersList.find((h) => h.toLowerCase() === wanted)
+        || headersList.find((h) => h.toLowerCase() === "msisdn")
+        || headersList[0];
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function csvEscape(val) {
+      const s = String(val ?? "");
+      return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    }
+
+    reloadBtn.addEventListener("click", loadGitHubCsv);
+
+    matchForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+
+      if (csvRecords.length === 0) {
+        setStatus("CSV source is not loaded yet. Check the GitHub Raw CSV URL and click Reload.", "is-error");
+        return;
+      }
+
+      const cc = defaultCcEl.value.trim();
+      const keyCol = resolveKeyColumn(Object.keys(csvRecords[0]));
+
+      const indexMap = new Map();
+      for (const rec of csvRecords) {
+        const normKey = normalizeMsisdn(rec[keyCol], cc);
+        if (!normKey) continue;
+        if (!indexMap.has(normKey)) indexMap.set(normKey, []);
+        indexMap.get(normKey).push(rec);
+      }
+
+      const queryLines = msisdnInputEl.value
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l.length > 0);
+
+      if (queryLines.length === 0) {
+        matchedRows = [];
+        summaryRowEl.hidden = true;
+        tableWrapEl.hidden = true;
+        setStatus("Enter at least one MSISDN line.", "is-error");
+        return;
+      }
+
+      const foundRows = [];
+      let matchedInputCount = 0;
+
+      for (const rawQuery of queryLines) {
+        const normQuery = normalizeMsisdn(rawQuery, cc);
+        const hits = indexMap.get(normQuery) || [];
+        if (hits.length > 0) {
+          matchedInputCount++;
+          hits.forEach((rec) => foundRows.push(rec));
+        }
+      }
+
+      matchedRows = foundRows;
+
+      summaryEl.innerHTML = `
+        <span class="pill">Input MSISDN: ${queryLines.length}</span>
+        <span class="pill">Matched Inputs: ${matchedInputCount}</span>
+        <span class="pill">Matched Table Rows: ${matchedRows.length}</span>
+      `;
+      summaryRowEl.hidden = false;
+
+      if (matchedRows.length === 0) {
+        tableWrapEl.hidden = true;
+        setStatus("No matching rows found in CSV.");
+        return;
+      }
+
+      resultHeadEl.innerHTML = `<tr>${activeColumns.map((col) => `<th>${escapeHtml(col)}</th>`).join("")}</tr>`;
+      resultBodyEl.innerHTML = matchedRows
+        .map(
+          (rec) => `<tr>${activeColumns.map((col) => `<td>${escapeHtml(rec[col] ?? "")}</td>`).join("")}</tr>`
+        )
+        .join("");
+
+      tableWrapEl.hidden = false;
+      setStatus(`Showing ${matchedRows.length} matching CSV row(s).`, "is-ok");
+    });
+
+    downloadCsvBtn.addEventListener("click", () => {
+      if (matchedRows.length === 0) {
+        setStatus("No matched rows to download.", "is-error");
+        return;
+      }
+
+      const csvLines = [
+        activeColumns.map(csvEscape).join(","),
+        ...matchedRows.map((rec) => activeColumns.map((col) => csvEscape(rec[col] ?? "")).join(","))
+      ];
+
+      const blob = new Blob([csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "matched-rows.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatus(`Downloaded ${matchedRows.length} matched rows to matched-rows.csv.`, "is-ok");
+    });
+
+    clearBtn.addEventListener("click", () => {
+      msisdnInputEl.value = "";
+      matchedRows = [];
+      summaryRowEl.hidden = true;
+      tableWrapEl.hidden = true;
+      setStatus(
+        csvRecords.length ? `Ready (${csvRecords.length} CSV rows loaded).` : "Cleared.",
+        csvRecords.length ? "is-ok" : ""
+      );
+    });
+
+    githubUrlEl.value = DEFAULT_GITHUB_CSV_URL;
+    if (DEFAULT_GITHUB_CSV_URL) {
+      loadGitHubCsv();
+    }
+  </script>
+</body>
+</html>
