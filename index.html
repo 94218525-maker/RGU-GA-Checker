@@ -51,17 +51,6 @@
       font-size: 0.92rem;
     }
 
-    .config-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 14px;
-      margin-bottom: 16px;
-      padding: 14px;
-      background: #f8fafc;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-    }
-
     label {
       display: block;
       font-weight: 600;
@@ -69,23 +58,19 @@
       font-size: 0.88rem;
     }
 
-    input[type="text"],
     textarea {
       width: 100%;
-      padding: 9px 11px;
+      min-height: 150px;
+      padding: 10px 12px;
       border: 1px solid var(--border);
       border-radius: 8px;
       font-size: 0.9rem;
-      background: #fff;
-    }
-
-    textarea {
-      min-height: 150px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: #fff;
       resize: vertical;
     }
 
-    input:focus, textarea:focus {
+    textarea:focus {
       outline: 2px solid rgba(37, 99, 235, 0.25);
       border-color: var(--accent);
     }
@@ -204,24 +189,8 @@
   <div class="container">
     <h1>MSISDN CSV Matcher</h1>
     <p class="subtitle">
-      Enter MSISDNs (one per line / press Enter) to display all matching rows from the CSV file stored in GitHub.
+      Enter MSISDNs (one per line / press Enter) to display all matching rows from <code>RAW GA.csv</code> in GitHub.
     </p>
-
-    <div class="config-grid">
-      <div>
-        <label for="keyColumn">Lookup Column</label>
-        <input id="keyColumn" type="text" value="msisdn" />
-      </div>
-
-      <div>
-        <label for="defaultCc">Leading 0 -&gt; Country Code</label>
-        <input id="defaultCc" type="text" value="62" inputmode="numeric" />
-      </div>
-
-      <div style="display:flex; align-items:flex-end;">
-        <button type="button" id="reloadBtn" class="btn-secondary">Reload GitHub CSV</button>
-      </div>
-    </div>
 
     <form id="matchForm">
       <label for="msisdnInput">MSISDN List (one per line / press Enter)</label>
@@ -232,6 +201,7 @@
 
       <div class="controls">
         <button type="submit" class="btn-primary">Find Matching Rows</button>
+        <button type="button" id="reloadBtn" class="btn-secondary">Reload GitHub CSV</button>
         <button type="button" id="clearBtn" class="btn-secondary">Clear</button>
       </div>
     </form>
@@ -252,11 +222,14 @@
   </div>
 
   <script>
-    // Target CSV file uploaded in your GitHub repository
+    // Target CSV file from blob/main/RAW%20GA.csv
     const GITHUB_OWNER = "YOUR_GITHUB_USERNAME";
     const GITHUB_REPO = "YOUR_REPO_NAME";
     const GITHUB_BRANCH = "main";
     const GITHUB_CSV_PATH = "RAW GA.csv";
+
+    const DEFAULT_CC = "62";
+    const LOOKUP_COLUMN = "msisdn";
 
     const EXPECTED_COLUMNS = [
       "ga_dt",
@@ -271,8 +244,6 @@
     ];
 
     const reloadBtn = document.getElementById("reloadBtn");
-    const keyColumnEl = document.getElementById("keyColumn");
-    const defaultCcEl = document.getElementById("defaultCc");
     const matchForm = document.getElementById("matchForm");
     const msisdnInputEl = document.getElementById("msisdnInput");
     const clearBtn = document.getElementById("clearBtn");
@@ -305,7 +276,7 @@
       if (type) statusEl.classList.add(type);
     }
 
-    function normalizeMsisdn(raw, cc) {
+    function normalizeMsisdn(raw, cc = DEFAULT_CC) {
       let cleaned = String(raw ?? "").trim().replace(/[\s\-().+]/g, "");
       if (cleaned.startsWith("0") && cc) {
         cleaned = cc.replace(/\D/g, "") + cleaned.slice(1);
@@ -416,7 +387,7 @@
         GITHUB_REPO === "YOUR_REPO_NAME"
       ) {
         setStatus(
-          "Set GITHUB_OWNER, GITHUB_REPO, and GITHUB_CSV_PATH in the script to target your uploaded GitHub CSV file.",
+          "Set GITHUB_OWNER and GITHUB_REPO in the script to load RAW GA.csv from GitHub.",
           "is-error"
         );
         return;
@@ -440,10 +411,8 @@
     }
 
     function resolveKeyColumn(headersList) {
-      const wanted = (keyColumnEl.value || "msisdn").trim().toLowerCase();
-      return headersList.find((h) => h.toLowerCase() === wanted)
-        || headersList.find((h) => h.toLowerCase() === "msisdn")
-        || headersList[0];
+      const wanted = LOOKUP_COLUMN.toLowerCase();
+      return headersList.find((h) => h.toLowerCase() === wanted) || headersList[0];
     }
 
     function escapeHtml(str) {
@@ -465,16 +434,15 @@
       e.preventDefault();
 
       if (csvRecords.length === 0) {
-        setStatus("GitHub CSV is not loaded yet. Check GITHUB_OWNER, GITHUB_REPO, and GITHUB_CSV_PATH.", "is-error");
+        setStatus("GitHub CSV is not loaded yet. Check GITHUB_OWNER and GITHUB_REPO.", "is-error");
         return;
       }
 
-      const cc = defaultCcEl.value.trim();
       const keyCol = resolveKeyColumn(Object.keys(csvRecords[0]));
 
       const indexMap = new Map();
       for (const rec of csvRecords) {
-        const normKey = normalizeMsisdn(rec[keyCol], cc);
+        const normKey = normalizeMsisdn(rec[keyCol]);
         if (!normKey) continue;
         if (!indexMap.has(normKey)) indexMap.set(normKey, []);
         indexMap.get(normKey).push(rec);
@@ -497,7 +465,7 @@
       let matchedInputCount = 0;
 
       for (const rawQuery of queryLines) {
-        const normQuery = normalizeMsisdn(rawQuery, cc);
+        const normQuery = normalizeMsisdn(rawQuery);
         const hits = indexMap.get(normQuery) || [];
         if (hits.length > 0) {
           matchedInputCount++;
