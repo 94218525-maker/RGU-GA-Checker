@@ -15,8 +15,10 @@
       --accent-hover: #1d4ed8;
       --ok-bg: #dcfce7;
       --ok-text: #166534;
+      --ok-dot: #16a34a;
       --err-bg: #fee2e2;
       --err-text: #991b1b;
+      --err-dot: #dc2626;
     }
 
     * { box-sizing: border-box; }
@@ -111,14 +113,25 @@
     }
 
     .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
       margin-top: 12px;
-      padding: 10px 12px;
+      padding: 8px 12px;
       border-radius: 8px;
       font-size: 0.88rem;
-      white-space: pre-wrap;
+      font-weight: 600;
       background: #f1f5f9;
       color: var(--text);
       border: 1px solid var(--border);
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--muted);
+      flex-shrink: 0;
     }
 
     .status.is-error {
@@ -127,10 +140,18 @@
       border-color: #fecaca;
     }
 
+    .status.is-error .status-dot {
+      background: var(--err-dot);
+    }
+
     .status.is-ok {
       background: var(--ok-bg);
       color: var(--ok-text);
       border-color: #bbf7d0;
+    }
+
+    .status.is-ok .status-dot {
+      background: var(--ok-dot);
     }
 
     .summary-row {
@@ -218,7 +239,10 @@
       </div>
     </form>
 
-    <div id="status" class="status">Loading CSV from GitHub...</div>
+    <div id="status" class="status is-error">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span id="statusText">Data not ready</span>
+    </div>
 
     <div id="summaryRow" class="summary-row" hidden>
       <div id="summary" class="summary"></div>
@@ -234,9 +258,8 @@
   </div>
 
   <script>
-    // Set these values to target your uploaded CSV file in GitHub
-    const GITHUB_OWNER = "YOUR_GITHUB_USERNAME";
-    const GITHUB_REPO = "YOUR_REPO_NAME";
+    const GITHUB_OWNER = "94218525-maker";
+    const GITHUB_REPO = "RGU-GA-Checker";
     const GITHUB_BRANCH = "main";
     const GITHUB_CSV_PATH = "RAW GA.csv";
 
@@ -259,6 +282,7 @@
     const msisdnInputEl = document.getElementById("msisdnInput");
     const clearBtn = document.getElementById("clearBtn");
     const statusEl = document.getElementById("status");
+    const statusTextEl = document.getElementById("statusText");
     const summaryRowEl = document.getElementById("summaryRow");
     const summaryEl = document.getElementById("summary");
     const downloadCsvBtn = document.getElementById("downloadCsvBtn");
@@ -281,10 +305,11 @@
       return `https://raw.githubusercontent.com/${encodeURIComponent(GITHUB_OWNER)}/${encodeURIComponent(GITHUB_REPO)}/${encodeURIComponent(GITHUB_BRANCH)}/${cleanPath}`;
     }
 
-    function setStatus(msg, type = "") {
-      statusEl.textContent = msg;
+    function setStatus(state) {
+      const isOk = state === "ok";
+      statusTextEl.textContent = isOk ? "Data updated" : "Data not ready";
       statusEl.classList.remove("is-error", "is-ok");
-      if (type) statusEl.classList.add(type);
+      statusEl.classList.add(isOk ? "is-ok" : "is-error");
     }
 
     function normalizeMsisdn(raw, cc = DEFAULT_CC) {
@@ -347,11 +372,11 @@
       return rows;
     }
 
-    function loadCsvText(csvText, sourceLabel) {
+    function loadCsvText(csvText) {
       const cleanText = String(csvText || "").replace(/^\uFEFF/, "").trim();
       if (!cleanText) {
         csvRecords = [];
-        setStatus(`CSV "${sourceLabel}" is empty.`, "is-error");
+        setStatus("error");
         return;
       }
 
@@ -360,7 +385,7 @@
 
       if (parsed.length < 2) {
         csvRecords = [];
-        setStatus(`CSV "${sourceLabel}" has no data rows.`, "is-error");
+        setStatus("error");
         return;
       }
 
@@ -382,7 +407,7 @@
         return obj;
       });
 
-      setStatus(`Loaded ${csvRecords.length} rows from "${sourceLabel}".`, "is-ok");
+      setStatus("ok");
 
       if (msisdnInputEl.value.trim()) {
         lookupForm.requestSubmit();
@@ -397,27 +422,21 @@
         GITHUB_OWNER === "YOUR_GITHUB_USERNAME" ||
         GITHUB_REPO === "YOUR_REPO_NAME"
       ) {
-        setStatus(
-          "Set GITHUB_OWNER, GITHUB_REPO, and GITHUB_CSV_PATH in the script to target your uploaded GitHub CSV file.",
-          "is-error"
-        );
+        setStatus("error");
         return;
       }
 
       const targetUrl = buildTargetCsvUrl();
-      setStatus(`Loading "${GITHUB_CSV_PATH}" from ${GITHUB_OWNER}/${GITHUB_REPO} (${GITHUB_BRANCH})...`);
       try {
         const res = await fetch(targetUrl, { cache: "no-store" });
         const bodyText = await res.text();
         if (!res.ok) {
-          throw new Error(`HTTP ${res.status}: ${bodyText || res.statusText}`);
+          throw new Error(`HTTP ${res.status}`);
         }
-        loadCsvText(bodyText, GITHUB_CSV_PATH);
-      } catch (err) {
-        setStatus(
-          `Could not load "${GITHUB_CSV_PATH}" from GitHub (${err.message}). Verify the file exists in ${GITHUB_OWNER}/${GITHUB_REPO} on branch "${GITHUB_BRANCH}" and the repo is public.`,
-          "is-error"
-        );
+        loadCsvText(bodyText);
+      } catch {
+        csvRecords = [];
+        setStatus("error");
       }
     }
 
@@ -443,7 +462,7 @@
       e.preventDefault();
 
       if (csvRecords.length === 0) {
-        setStatus("GitHub CSV is not loaded yet. Check GITHUB_OWNER, GITHUB_REPO, and GITHUB_CSV_PATH.", "is-error");
+        setStatus("error");
         return;
       }
 
@@ -466,7 +485,6 @@
         matchedCsvRecords = [];
         summaryRowEl.hidden = true;
         tableWrapEl.hidden = true;
-        setStatus("Enter one or more MSISDN numbers (one per line) to check.", "is-error");
         return;
       }
 
@@ -540,15 +558,11 @@
         .join("");
 
       tableWrapEl.hidden = false;
-      setStatus(
-        `Checked ${queryLines.length} MSISDN(s): ${foundCount} Found, ${notFoundCount} Not Found (${matchedCsvRecords.length} CSV row(s)).`,
-        "is-ok"
-      );
+      setStatus("ok");
     });
 
     downloadCsvBtn.addEventListener("click", () => {
       if (matchedCsvRecords.length === 0) {
-        setStatus("No matched CSV rows to download.", "is-error");
         return;
       }
 
@@ -564,7 +578,6 @@
       a.download = "matched-rows.csv";
       a.click();
       URL.revokeObjectURL(url);
-      setStatus(`Downloaded ${matchedCsvRecords.length} matched rows to matched-rows.csv.`, "is-ok");
     });
 
     clearBtn.addEventListener("click", () => {
@@ -572,10 +585,6 @@
       matchedCsvRecords = [];
       summaryRowEl.hidden = true;
       tableWrapEl.hidden = true;
-      setStatus(
-        csvRecords.length ? `Ready (${csvRecords.length} CSV rows loaded).` : "Cleared.",
-        csvRecords.length ? "is-ok" : ""
-      );
     });
 
     loadGitHubCsv();
