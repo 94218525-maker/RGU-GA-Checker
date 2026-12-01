@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MSISDN CSV Matcher (GitHub Source)</title>
+  <title>MSISDN CSV Matcher</title>
   <style>
     :root {
       --bg: #f8fafc;
@@ -53,7 +53,7 @@
 
     .config-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 14px;
       margin-bottom: 16px;
       padding: 14px;
@@ -70,7 +70,6 @@
     }
 
     input[type="text"],
-    input[type="url"],
     textarea {
       width: 100%;
       padding: 9px 11px;
@@ -205,22 +204,10 @@
   <div class="container">
     <h1>MSISDN CSV Matcher</h1>
     <p class="subtitle">
-      Auto-loads your CSV from a GitHub Raw URL. Enter MSISDNs (one per line / press Enter) to display all matching CSV rows.
+      Enter MSISDNs (one per line / press Enter) to display all matching rows from the CSV file stored in GitHub.
     </p>
 
     <div class="config-grid">
-      <div>
-        <label for="githubUrl">GitHub Raw CSV URL</label>
-        <div style="display:flex; gap:8px;">
-          <input
-            id="githubUrl"
-            type="url"
-            placeholder="https://raw.githubusercontent.com/user/repo/main/RAW%20GA.csv"
-          />
-          <button type="button" id="reloadBtn" class="btn-secondary">Reload</button>
-        </div>
-      </div>
-
       <div>
         <label for="keyColumn">Lookup Column</label>
         <input id="keyColumn" type="text" value="msisdn" />
@@ -229,6 +216,10 @@
       <div>
         <label for="defaultCc">Leading 0 -&gt; Country Code</label>
         <input id="defaultCc" type="text" value="62" inputmode="numeric" />
+      </div>
+
+      <div style="display:flex; align-items:flex-end;">
+        <button type="button" id="reloadBtn" class="btn-secondary">Reload GitHub CSV</button>
       </div>
     </div>
 
@@ -245,7 +236,7 @@
       </div>
     </form>
 
-    <div id="status" class="status">Enter a GitHub Raw CSV URL to load data.</div>
+    <div id="status" class="status">Loading CSV from GitHub...</div>
 
     <div id="summaryRow" class="summary-row" hidden>
       <div id="summary" class="summary"></div>
@@ -261,8 +252,11 @@
   </div>
 
   <script>
-    // Replace with your raw.githubusercontent.com URL (converts github.com/.../blob/... automatically if pasted)
-    const DEFAULT_GITHUB_CSV_URL = "";
+    // Target CSV file uploaded in your GitHub repository
+    const GITHUB_OWNER = "YOUR_GITHUB_USERNAME";
+    const GITHUB_REPO = "YOUR_REPO_NAME";
+    const GITHUB_BRANCH = "main";
+    const GITHUB_CSV_PATH = "RAW GA.csv";
 
     const EXPECTED_COLUMNS = [
       "ga_dt",
@@ -276,7 +270,6 @@
       "branch"
     ];
 
-    const githubUrlEl = document.getElementById("githubUrl");
     const reloadBtn = document.getElementById("reloadBtn");
     const keyColumnEl = document.getElementById("keyColumn");
     const defaultCcEl = document.getElementById("defaultCc");
@@ -295,25 +288,15 @@
     let csvRecords = [];
     let matchedRows = [];
 
-    function toRawGitHubUrl(rawUrl) {
-      const trimmed = String(rawUrl || "").trim();
-      if (!trimmed) return "";
-      try {
-        const u = new URL(trimmed);
-        if (u.hostname === "github.com") {
-          const parts = u.pathname.split("/").filter(Boolean);
-          const blobIdx = parts.indexOf("blob");
-          if (blobIdx >= 2 && parts.length > blobIdx + 1) {
-            const owner = parts[0];
-            const repo = parts[1];
-            const branchAndPath = parts.slice(blobIdx + 1).map(encodeURIComponent).join("/");
-            return `https://raw.githubusercontent.com/${owner}/${repo}/${branchAndPath}`;
-          }
-        }
-        return trimmed;
-      } catch {
-        return trimmed;
-      }
+    function buildTargetCsvUrl() {
+      const cleanPath = String(GITHUB_CSV_PATH || "")
+        .replace(/^\/+/, "")
+        .split("/")
+        .filter(Boolean)
+        .map(encodeURIComponent)
+        .join("/");
+
+      return `https://raw.githubusercontent.com/${encodeURIComponent(GITHUB_OWNER)}/${encodeURIComponent(GITHUB_REPO)}/${encodeURIComponent(GITHUB_BRANCH)}/${cleanPath}`;
     }
 
     function setStatus(msg, type = "") {
@@ -425,23 +408,32 @@
     }
 
     async function loadGitHubCsv() {
-      const rawUrl = toRawGitHubUrl(githubUrlEl.value);
-      if (!rawUrl) {
-        setStatus("Set DEFAULT_GITHUB_CSV_URL in the script or paste your GitHub Raw CSV URL.", "is-error");
+      if (
+        !GITHUB_OWNER ||
+        !GITHUB_REPO ||
+        !GITHUB_CSV_PATH ||
+        GITHUB_OWNER === "YOUR_GITHUB_USERNAME" ||
+        GITHUB_REPO === "YOUR_REPO_NAME"
+      ) {
+        setStatus(
+          "Set GITHUB_OWNER, GITHUB_REPO, and GITHUB_CSV_PATH in the script to target your uploaded GitHub CSV file.",
+          "is-error"
+        );
         return;
       }
-      githubUrlEl.value = rawUrl;
-      setStatus(`Loading CSV from ${rawUrl}...`);
+
+      const targetUrl = buildTargetCsvUrl();
+      setStatus(`Loading "${GITHUB_CSV_PATH}" from ${GITHUB_OWNER}/${GITHUB_REPO} (${GITHUB_BRANCH})...`);
       try {
-        const res = await fetch(rawUrl, { cache: "no-store" });
+        const res = await fetch(targetUrl, { cache: "no-store" });
         const bodyText = await res.text();
         if (!res.ok) {
           throw new Error(`HTTP ${res.status}: ${bodyText || res.statusText}`);
         }
-        loadCsvText(bodyText, rawUrl);
+        loadCsvText(bodyText, GITHUB_CSV_PATH);
       } catch (err) {
         setStatus(
-          `Could not load CSV (${err.message}). Make sure the GitHub repository is public and the URL points to the raw CSV file.`,
+          `Could not load "${GITHUB_CSV_PATH}" from GitHub (${err.message}). Verify the file exists in ${GITHUB_OWNER}/${GITHUB_REPO} on branch "${GITHUB_BRANCH}" and the repo is public.`,
           "is-error"
         );
       }
@@ -473,7 +465,7 @@
       e.preventDefault();
 
       if (csvRecords.length === 0) {
-        setStatus("CSV source is not loaded yet. Check the GitHub Raw CSV URL and click Reload.", "is-error");
+        setStatus("GitHub CSV is not loaded yet. Check GITHUB_OWNER, GITHUB_REPO, and GITHUB_CSV_PATH.", "is-error");
         return;
       }
 
@@ -571,10 +563,7 @@
       );
     });
 
-    githubUrlEl.value = DEFAULT_GITHUB_CSV_URL;
-    if (DEFAULT_GITHUB_CSV_URL) {
-      loadGitHubCsv();
-    }
+    loadGitHubCsv();
   </script>
 </body>
 </html>
